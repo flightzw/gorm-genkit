@@ -26,3 +26,15 @@ database:
   importPkgPaths:
     - github.com/shopspring/decimal
     - gorm.io/datatypes
+
+  # 仅支持配置文件；键使用数据库列名，field 使用 Go 字段名。
+  # 源表和目标表必须都在生成范围内；不要求数据库存在外键约束。
+  relations: []
+  # relations:
+  #   - table: users
+  #     field: Orders
+  #     type: hasMany
+  #     target: orders
+  #     foreignKey: [user_id]
+  #     references: [id]
+  #     pointer: true

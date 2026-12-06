@@ -75,7 +75,6 @@ func TestConnectionEnv(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			params.revise()
 			if params.DB != tc.db || params.DSN != tc.dsn {
 				t.Fatalf("unexpected connection configuration for %s", tc.name)
 			}

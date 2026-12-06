@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"errors"
@@ -9,7 +9,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-func loadEnvFile(path string, explicit bool) error {
+func LoadEnvFile(path string, explicit bool) error {
 	if path == "" {
 		return nil
 	}
@@ -25,7 +25,7 @@ func loadEnvFile(path string, explicit bool) error {
 
 var connectionEnvVar = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 
-func (c *CmdParams) resolveConnectionEnv() error {
+func (c *Config) resolveConnectionEnv() error {
 	for _, field := range []struct {
 		name     string
 		value    *string

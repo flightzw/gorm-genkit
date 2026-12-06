@@ -191,6 +191,97 @@ database:
 - 省略 `softDelete` 或设为 `null` 时，使用默认配置 `{column: deleted_at, type: gorm.DeletedAt}`。显式配置时 `type` 必填，不能使用空对象 `{}`；配置错误或 Go 类型语法错误会在加载 YAML 时返回错误。
 - 此配置指定生成字段的类型。实际软删除行为由该类型及 GORM 的支持决定；`gorm.DeletedAt` 可直接使用，自定义类型需自行实现对应行为。
 
+## 模型关联
+
+通过仅限 YAML 的 `database.relations` 声明模型之间的关联，支持 `belongsTo`、
+`hasOne`、`hasMany` 和 `many2many`。每项只生成源模型上的一个关联字段；
+双向关系需要分别声明。省略 `relations` 或设为 `[]` 时保持原有生成行为。
+
+```yaml
+version: "1"
+database:
+  db: "${GENKIT_DB}"
+  dsn: "${GENKIT_DSN}"
+  tables: [users, orders, profiles, roles]
+  outPath: ./dao/query
+  modelPkgName: model
+  relations:
+    - table: users
+      field: Orders
+      type: hasMany
+      target: orders
+      foreignKey: [user_id]
+      references: [id]
+    - table: orders
+      field: Buyer
+      type: belongsTo
+      target: users
+      foreignKey: [user_id]
+      references: [id]
+      pointer: true
+    - table: users
+      field: Profile
+      type: hasOne
+      target: profiles
+      foreignKey: [user_id]
+      references: [id]
+      jsonTag: profile,omitempty
+    - table: users
+      field: Roles
+      type: many2many
+      target: roles
+      foreignKey: [id]
+      references: [id]
+      joinTable: user_roles
+      joinForeignKey: [user_id]
+      joinReferences: [role_id]
+```
+
+`table`、`target` 和 `joinTable` 使用数据库表名，所有键数组使用**数据库列名**；
+只有 `field` 使用导出的 Go 字段名。工具根据实际模型元数据将列名解析成 Go 字段名，
+显式生成 `foreignKey` / `references` 等 GORM 标签。例如上述 `Order.Buyer` 生成：
+
+```go
+Buyer *User `gorm:"foreignKey:UserID;references:ID" json:"buyer"`
+```
+
+| 字段 | 规则 |
+| --- | --- |
+| `table` / `target` | 必填，源表 / 目标表；都必须在本次生成范围内，可以是同一张表 |
+| `field` | 必填，合法且导出的 Go 字段名，不能与模型字段、方法或 Gen 保留名称冲突 |
+| `type` | 必填，`belongsTo` / `hasOne` / `hasMany` / `many2many` |
+| `foreignKey` / `references` | 必填、非空的列名数组，支持复合键 |
+| `pointer` | 默认 `true`；单值关联为 `*T`，集合关联为 `[]*T`；设为 `false` 时分别为 `T`、`[]T` |
+| `jsonTag` | 默认按 Gen 命名规则生成；支持 `profile,omitempty`、`"-"` |
+| `joinTable` | 多对多必填的中间表名；无需加入 `tables` |
+| `joinForeignKey` / `joinReferences` | 多对多必填，中间表指向源表 / 目标表的列名数组 |
+
+键的归属由关系类型决定：
+
+| 类型 | `foreignKey` 所在表 | `references` 所在表 |
+| --- | --- | --- |
+| `belongsTo` | 源表 | 目标表 |
+| `hasOne` / `hasMany` | 目标表 | 源表 |
+| `many2many` | 源表 | 目标表 |
+
+普通关联的两组键必须等长，按位置对应。例如租户内订单可使用
+`foreignKey: [tenant_id, user_id]`、`references: [tenant_id, id]`。
+多对多分别要求 `foreignKey` 与 `joinForeignKey` 等长、
+`references` 与 `joinReferences` 等长。`join*` 配置仅用于多对多。
+中间表列名必须能通过 GORM 默认命名规则往返映射；无法表示的自定义列名会报错，
+不自动调用运行时的 `SetupJoinTable`。
+
+支持指针或切片组成的双向关系、自关联；纯值类型单值关联形成的递归环会报错，
+需要将其中一条关系设为 `pointer: true`。所有关联先构建再统一附加，
+查询元数据仅包含直接关联，不递归展开关联树；嵌套加载可以使用 GORM 的字符串路径。
+`onlyModel: true` 同样生成关联字段；生成查询代码时支持直接关联的类型安全 `Preload`。
+首版关联目标限定为本次生成的模型，不支持多态关联和外部手写模型。
+
+生成过程只读取表和列并输出代码，**不要求数据库存在外键约束，也不会创建约束**。
+表、列、字段冲突等校验在输出代码前完成，错误会带上 `database.relations[索引]` 路径。
+后续业务代码若调用 `AutoMigrate`，GORM 可能根据关联创建外键；如不需要，
+请在业务的 `gorm.Config` 中设置 `DisableForeignKeyConstraintWhenMigrating: true`。
+
 ## 兼容的参数与配置
 
 下表字段都位于 YAML 的 `database` 下，也提供同名命令行参数（例如 `-onlyModel`）。
@@ -218,6 +309,16 @@ database:
 | `withGeneric` | `false` | 生成泛型 API |
 | `useAny` | `false` | 使用 `any` 替代 `interface{}` |
 
+## 代码结构
+
+- `cmd/genkit`：解析命令行参数、选择配置来源、管理数据库连接和处理退出错误。
+- `internal/config`：YAML、环境变量、默认值和静态校验，不依赖 GORM 或 Gen。
+- `internal/generate`：数据库驱动、表结构读取、类型转换和 GORM Gen 适配。
+
+生成入口为 `generate.Generate(db, cfg)`，数据库连接由调用方管理。
+关联生成先读取所需表结构，再通过纯解析逻辑生成关联计划，最后统一应用到 Gen 元数据。
+依赖 Gen 的保留名称、字段重命名和关联字段构建集中在生成模块内。
+
 ## 验证
 
 ```bash
@@ -226,7 +327,9 @@ go vet ./...
 ```
 
 集成测试创建临时 SQLite 数据库，从 YAML 加载映射，验证模型及查询输出，
-并编译生成的代码（包括带别名的自定义类型包）。这部分集成测试需要启用 CGO 并安装 C 编译器。
+并编译生成的代码（包括带别名的自定义类型包）。关联集成测试使用未定义外键约束的表，
+验证四种关系、复合键、双向关系、自关联及实际 `Preload` 查询。
+这部分集成测试需要启用 CGO 并安装 C 编译器。
 `CGO_ENABLED=0 go test ./...` 可以运行其他测试，但会跳过 SQLite 集成测试。
 
 本项目采用 MIT 许可，并保留上游 GORM Gen 的版权声明，详见 [LICENSE](LICENSE)。
