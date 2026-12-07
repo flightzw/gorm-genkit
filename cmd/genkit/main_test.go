@@ -54,7 +54,7 @@ func TestConfigAndFlags(t *testing.T) {
 	if params.DB != "mysql" || !params.OnlyModel || strings.Join(params.Tables, ",") != "users,orders" {
 		t.Fatalf("unexpected flags: %+v", params)
 	}
-	for _, name := range []string{"dataTypeMap", "importPkgPaths", "softDelete", "relations"} {
+	for _, name := range []string{"dataTypeMap", "importPkgPaths", "softDelete", "relations", "boolColumns"} {
 		fs := flag.NewFlagSet("test", flag.ContinueOnError)
 		fs.SetOutput(&bytes.Buffer{})
 		if _, err := parseArgs(fs, []string{"-" + name, "text:string"}); err == nil {

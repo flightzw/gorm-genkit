@@ -27,30 +27,31 @@ const (
 // Config contains settings shared by YAML and command-line input.
 type Config struct {
 	// These extensions are loaded exclusively from YAML; no flags are registered.
-	Relations           []RelationConfig  `yaml:"relations"`
-	DataTypeMap         map[string]string `yaml:"dataTypeMap"`
-	SoftDelete          *SoftDeleteConfig `yaml:"softDelete"`
-	ImportPkgPaths      []string          `yaml:"importPkgPaths"`
-	DSN                 string            `yaml:"dsn"`          // consult[https://gorm.io/docs/connecting_to_the_database.html]"
-	DB                  string            `yaml:"db"`           // input mysql or postgres or sqlite or sqlserver. consult[https://gorm.io/docs/connecting_to_the_database.html]
-	Tables              []string          `yaml:"tables"`       // enter the required data table or leave it blank
-	OnlyModel           bool              `yaml:"onlyModel"`    // only generate model
-	OutPath             string            `yaml:"outPath"`      // specify a directory for output
-	OutFile             string            `yaml:"outFile"`      // query code file name, default: gen.go
-	WithUnitTest        bool              `yaml:"withUnitTest"` // generate unit test for query code
-	UnitTestTemplate    string            `yaml:"unitTestTemplate"`
-	ModelPkgName        string            `yaml:"modelPkgName"`        // generated model code's package name
-	FieldNullable       bool              `yaml:"fieldNullable"`       // generate with pointer when field is nullable
-	FieldCoverable      bool              `yaml:"fieldCoverable"`      // generate with pointer when field has default value
-	FieldWithIndexTag   bool              `yaml:"fieldWithIndexTag"`   // generate field with gorm index tag
-	FieldWithTypeTag    bool              `yaml:"fieldWithTypeTag"`    // generate field with gorm column type tag
-	FieldWithDefaultTag bool              `yaml:"fieldWithDefaultTag"` // generate field with gorm default tag
-	FieldSignable       bool              `yaml:"fieldSignable"`       // detect integer field's unsigned type, adjust generated data type
-	WithDefaultQuery    bool              `yaml:"withDefaultQuery"`    // create default query in generated code
-	WithoutContext      bool              `yaml:"withoutContext"`      // generate code without context constrain
-	WithQueryInterface  bool              `yaml:"withQueryInterface"`  // generate code with exported interface object
-	WithGeneric         bool              `yaml:"withGeneric"`         // generate code with generic
-	UseAny              bool              `yaml:"useAny"`              // emit "any" instead of "interface{}" in generated code (requires Go 1.18+)
+	Relations           []RelationConfig    `yaml:"relations"`
+	BoolColumns         map[string][]string `yaml:"boolColumns"`
+	DataTypeMap         map[string]string   `yaml:"dataTypeMap"`
+	SoftDelete          *SoftDeleteConfig   `yaml:"softDelete"`
+	ImportPkgPaths      []string            `yaml:"importPkgPaths"`
+	DSN                 string              `yaml:"dsn"`          // consult[https://gorm.io/docs/connecting_to_the_database.html]"
+	DB                  string              `yaml:"db"`           // input mysql or postgres or sqlite or sqlserver. consult[https://gorm.io/docs/connecting_to_the_database.html]
+	Tables              []string            `yaml:"tables"`       // enter the required data table or leave it blank
+	OnlyModel           bool                `yaml:"onlyModel"`    // only generate model
+	OutPath             string              `yaml:"outPath"`      // specify a directory for output
+	OutFile             string              `yaml:"outFile"`      // query code file name, default: gen.go
+	WithUnitTest        bool                `yaml:"withUnitTest"` // generate unit test for query code
+	UnitTestTemplate    string              `yaml:"unitTestTemplate"`
+	ModelPkgName        string              `yaml:"modelPkgName"`        // generated model code's package name
+	FieldNullable       bool                `yaml:"fieldNullable"`       // generate with pointer when field is nullable
+	FieldCoverable      bool                `yaml:"fieldCoverable"`      // generate with pointer when field has default value
+	FieldWithIndexTag   bool                `yaml:"fieldWithIndexTag"`   // generate field with gorm index tag
+	FieldWithTypeTag    bool                `yaml:"fieldWithTypeTag"`    // generate field with gorm column type tag
+	FieldWithDefaultTag bool                `yaml:"fieldWithDefaultTag"` // generate field with gorm default tag
+	FieldSignable       bool                `yaml:"fieldSignable"`       // detect integer field's unsigned type, adjust generated data type
+	WithDefaultQuery    bool                `yaml:"withDefaultQuery"`    // create default query in generated code
+	WithoutContext      bool                `yaml:"withoutContext"`      // generate code without context constrain
+	WithQueryInterface  bool                `yaml:"withQueryInterface"`  // generate code with exported interface object
+	WithGeneric         bool                `yaml:"withGeneric"`         // generate code with generic
+	UseAny              bool                `yaml:"useAny"`              // emit "any" instead of "interface{}" in generated code (requires Go 1.18+)
 }
 
 func (c *Config) ApplyDefaults() {
@@ -159,6 +160,9 @@ func quoteImport(path string) string {
 
 // Validate checks configuration syntax without reading the database.
 func (c *Config) Validate() error {
+	if err := c.validateBoolColumns(); err != nil {
+		return err
+	}
 	if err := c.validateRelations(); err != nil {
 		return err
 	}

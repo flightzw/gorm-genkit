@@ -23,10 +23,41 @@ func generateModels(g *gen.Generator, db *gorm.DB, cfg config.Config) (*modelReg
 		schema:  make(map[string]modelSchema, len(tables)),
 	}
 	modelNames := make(map[string]string, len(tables))
+	for table := range cfg.BoolColumns {
+		found := false
+		for _, selected := range tables {
+			if selected == table {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("boolColumns[%q]: table is not in the generation scope", table)
+		}
+	}
 	for _, table := range tables {
 		meta := g.GenerateModel(table)
 		if meta == nil {
 			return nil, fmt.Errorf("table %q produced no model", table)
+		}
+		for _, column := range cfg.BoolColumns[table] {
+			found := false
+			for _, f := range meta.Fields {
+				if f.ColumnName == column && f.Column != nil {
+					// Recompute from the database column so pointer rules do not
+					// depend on an earlier custom or soft-delete type mapping.
+					boolColumn := *f.Column
+					boolColumn.SetDataTypeMap(map[string]func(gorm.ColumnType) string{
+						boolColumn.DatabaseTypeName(): func(gorm.ColumnType) string { return "bool" },
+					})
+					f.Type = boolColumn.ToField(cfg.FieldNullable, cfg.FieldCoverable, cfg.FieldSignable, cfg.FieldWithDefaultTag).Type
+					found = true
+					break
+				}
+			}
+			if !found {
+				return nil, fmt.Errorf("boolColumns[%q]: column %q does not exist", table, column)
+			}
 		}
 		if previous, exists := modelNames[meta.ModelStructName]; exists {
 			return nil, fmt.Errorf("tables %q and %q generate the same model %q", previous, table, meta.ModelStructName)

@@ -1,0 +1,93 @@
+# 复制为 gen.yml，按需修改。
+# 复制 .env.example 为 .env，填写数据库连接。
+# 执行：genkit -c gen.yml
+# 相对路径基于执行命令时的工作目录。
+version: "1"
+database:
+  # 数据库：mysql / postgres / sqlite / sqlserver / clickhouse
+  # 仅 db、dsn 支持 ${变量名}，也可直接填写。
+  db: "${GENKIT_DB}"
+  dsn: "${GENKIT_DSN}"
+
+  tables: []                       # 所有表；可指定 [users, orders]
+  onlyModel: false                 # 仅生成模型
+  outPath: ./dao/query             # 查询代码目录
+  outFile: gen.go                  # 查询入口文件名
+  modelPkgName: model              # 模型包名或路径；此处输出到 ./dao/model
+
+  # 查询与测试
+  withDefaultQuery: true           # 默认查询对象
+  withQueryInterface: true         # 导出查询接口
+  withoutContext: false            # 不受 context 约束的 API
+  withGeneric: false               # 泛型 API
+  useAny: false                    # 用 any 替代 interface{}
+  withUnitTest: false              # 查询单元测试
+  unitTestTemplate: ""             # 测试模板路径；空值使用默认模板
+
+  # 字段与标签
+  fieldNullable: false             # 可空字段使用指针
+  fieldCoverable: false            # 有默认值的字段使用指针
+  fieldSignable: false             # 检测无符号整数
+  fieldWithIndexTag: false         # 索引标签
+  fieldWithTypeTag: true           # 列类型标签
+  fieldWithDefaultTag: false       # 默认值标签
+
+  # 以下配置仅支持 YAML。
+  # 按表、列映射为 bool；可空和默认值字段沿用指针配置。
+  boolColumns: {}
+  # boolColumns:
+  #   users: [is_active, is_admin]
+  #   orders: [is_paid]
+
+  # 软删除默认配置：gorm.DeletedAt 仅用于时间列，指针需显式指定。
+  softDelete:
+    column: deleted_at
+    type: gorm.DeletedAt
+
+  # 类型映射：键与 DatabaseTypeName() 一致，区分大小写。
+  # 自定义类型需在目标项目安装依赖，并配置 importPkgPaths。
+  dataTypeMap: {}
+  importPkgPaths: []
+  # dataTypeMap:
+  #   bigint: int64
+  #   decimal: decimal.Decimal
+  #   json: datatypes.JSON
+  # importPkgPaths:
+  #   - github.com/shopspring/decimal
+  #   - gorm.io/datatypes
+
+  # 关联：源表和目标表需在生成范围内，键使用数据库列名。
+  # 双向关系分别声明；不要求或创建外键约束。
+  # 使用下方示例时，准备对应表和列，替换 relations: []。
+  relations: []
+  # relations:
+  #   - table: users
+  #     field: Orders
+  #     type: hasMany
+  #     target: orders
+  #     foreignKey: [user_id]      # orders 列
+  #     references: [id]           # users 列
+  #     pointer: true              # 默认 true，生成 []*Order
+  #   - table: orders
+  #     field: Buyer
+  #     type: belongsTo
+  #     target: users
+  #     foreignKey: [user_id]      # orders 列
+  #     references: [id]           # users 列
+  #     pointer: true              # 生成 *User
+  #   - table: users
+  #     field: Profile
+  #     type: hasOne
+  #     target: profiles
+  #     foreignKey: [user_id]      # profiles 列
+  #     references: [id]           # users 列
+  #     jsonTag: profile,omitempty
+  #   - table: users
+  #     field: Roles
+  #     type: many2many
+  #     target: roles
+  #     foreignKey: [id]           # users 列
+  #     references: [id]           # roles 列
+  #     joinTable: user_roles      # 无需加入 tables
+  #     joinForeignKey: [user_id]
+  #     joinReferences: [role_id]

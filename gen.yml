@@ -12,6 +12,11 @@ database:
   fieldNullable: false
   fieldWithTypeTag: true
 
+  # 仅支持配置文件；按数据库表名、列名映射为 bool。
+  boolColumns: {}
+  # boolColumns:
+  #   users: [is_active, is_admin]
+
   # 仅支持配置文件；gorm.DeletedAt 仅应用于时间列，非时间列使用普通映射。
   # 未显式配置 softDelete 时，默认使用以下配置。
   softDelete:

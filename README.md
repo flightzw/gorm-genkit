@@ -45,8 +45,20 @@ genkit -h
 
 ## 安装后使用
 
-进入需要生成代码的 Go 项目根目录，参考 [gen.yml](gen.yml) 创建项目自己的配置文件，
-填写数据库连接信息、所选表和输出目录。例如：
+进入需要生成代码的 Go 项目根目录，参考带完整配置项注释的
+[gen.example.yml](gen.example.yml) 创建项目自己的配置文件，
+填写数据库连接信息、所选表和输出目录。在本仓库中可直接复制模板：
+
+```bash
+cp gen.example.yml gen.yml
+cp .env.example .env
+# 编辑 .env 中的数据库连接信息，并按需调整 gen.yml
+genkit -c gen.yml
+```
+
+模板使用 `.env` 或系统环境变量中的 `GENKIT_DB`、`GENKIT_DSN`，
+并提供可选的类型映射和四种模型关联的注释示例。已有 `gen.yml` 或 `.env` 时，
+请合并所需配置，避免覆盖原有文件。最小配置示例：
 
 ```yaml
 version: "1"
@@ -138,7 +150,7 @@ genkit -envFile="" -c gen.yml # 仅使用系统环境变量，不加载文件
 ## 类型映射
 
 `dataTypeMap` 和 `importPkgPaths` **仅支持通过配置文件加载**，不提供对应命令行参数。
-完整示例见 [gen.yml](gen.yml)。
+完整配置参考见 [gen.example.yml](gen.example.yml)，已启用类型映射的示例见 [gen.yml](gen.yml)。
 
 ```yaml
 version: "1"
@@ -161,6 +173,31 @@ database:
 - `importPkgPaths` 指定自定义类型的包路径；值中的包名需与导入的包名一致。支持别名，例如 `'money "example.com/project/money"'` 搭配 `money.Amount`。
 - 映射对所选表中所有同数据库类型的字段生效，沿用 Gen 的可空指针、默认值指针及 unsigned 等后续处理规则。
 - 类型语法在加载配置时校验。包是否存在、类型是否实现必要的数据库接口，由目标项目负责；生成代码使用的依赖需要在目标项目中安装。
+
+## 按字段映射 bool
+
+通过仅限 YAML 的 `boolColumns`，将指定表的字段映射为 Go `bool`，
+适用于用整数 `0` / `1` 存储布尔值的字段：
+
+```yaml
+version: "1"
+database:
+  db: "${GENKIT_DB}"
+  dsn: "${GENKIT_DSN}"
+  tables: [users, orders]
+  boolColumns:
+    users: [is_active, is_admin]
+    orders: [is_paid]
+  fieldNullable: true
+```
+
+- 键为数据库表名，数组项为数据库列名，均精确匹配；不会影响其他表中的同名列。
+- 指定字段优先于 `dataTypeMap`、`softDelete` 和 Gen 默认类型映射。
+  `fieldNullable` 对可空字段、`fieldCoverable` 对有默认值的字段仍按 Gen 规则生成 `*bool`；其余生成 `bool`。
+- 表必须在本次生成范围内，列必须存在；空表名、空列名、空列数组和重复列会报错。
+  省略配置、设为 `null` 或 `{}` 时不覆盖任何字段。
+- 模型和查询代码均使用映射后的类型，支持布尔查询条件。配置只改变生成的 Go 类型，
+  不修改数据库结构或数据；字段值应能由数据库驱动转换为布尔值，例如整数 `0` / `1`。
 
 ## 软删除字段类型
 
